@@ -33,6 +33,7 @@ import yaml
 from src.data.dataset_loader import MMAUDSequenceLoader
 from src.data.streaming import create_transport
 from src.data.synchronizer import MasterClockSynchronizer, summarize_packets
+from src.device import resolve_device
 from src.evaluation.dropout_injector import DegradationScenario, apply_degradation_scenario
 from src.evaluation.leica_evaluator import evaluate_predictions
 from src.models.model0_rgb_baseline import Model0RGBBaselinePipeline
@@ -70,11 +71,13 @@ def build_model_for_ablation(
     using_synthetic: bool = True,
     strategy_b_checkpoint: Optional[str | Path] = "models/strategy_b_attention.npz",
     yolo_weights: str = "yolov8n.pt",
+    device: str = "auto",
 ) -> BaseDronePipeline:
     if model_key == "model0_rgb":
         return Model0RGBBaselinePipeline(
             calibration=loader.calibration,
             yolo_weights=yolo_weights,
+            device=device,
             use_synthetic_detections=using_synthetic,
         )
     if model_key == "model1_lidar":
@@ -83,6 +86,7 @@ def build_model_for_ablation(
         return StrategyALateFusionPipeline(
             registry=loader.registry,
             yolo_weights=yolo_weights,
+            device=device,
             use_synthetic_detections=using_synthetic,
         )
     if model_key == "strategy_b":
@@ -90,6 +94,7 @@ def build_model_for_ablation(
         return StrategyBFeatureFusionPipeline(
             registry=loader.registry,
             yolo_weights=yolo_weights,
+            device=device,
             use_synthetic_detections=using_synthetic,
             checkpoint_path=ckpt if (ckpt is not None and ckpt.is_file()) else None,
             seed=123,
@@ -114,11 +119,14 @@ def run_ablation_suite(
     duration_override: Optional[float] = None,
     seed_override: Optional[int] = None,
     scenario_filter: Optional[Sequence[str]] = None,
+    device: str = "auto",
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """
     Execute the complete M4 automated ablation & sensor-dropout benchmark matrix.
     Returns `(summary_df, full_report_dict)` and exports CSV, JSON, Markdown, and 2 PNG plots.
     """
+    resolved_device, device_desc = resolve_device(device)
+    print(f"[DEVICE] Active compute device: {device_desc} (resolved='{resolved_device}')")
     cfg = load_ablation_config(config_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +173,7 @@ def run_ablation_suite(
                 loader=loader,
                 using_synthetic=using_synthetic,
                 strategy_b_checkpoint=ckpt_path,
+                device=resolved_device,
             )
 
             # Resource & timing measurement (NFR-04, NFR-08)
@@ -251,6 +260,7 @@ def run_ablation_suite(
         "metadata": {
             "config_path": str(config_path),
             "seed": seed,
+            "device": resolved_device,
             "master_hz": master_hz,
             "duration_sec": duration_sec,
             "timing_mode": "synthetic" if using_synthetic else "real_hardware",
@@ -558,6 +568,13 @@ def main() -> None:
     parser.add_argument("--transport-policy", type=str, choices=["block", "drop-oldest"], default="block")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--duration", type=float, default=None)
+    parser.add_argument(
+        "--device",
+        type=str,
+        choices=["auto", "cuda", "cpu", "mps"],
+        default="auto",
+        help="Compute device ('auto' selects CUDA GPU if available).",
+    )
     parser.add_argument("--scenarios", nargs="+", default=None, help="Optional subset of scenario names to run.")
     args = parser.parse_args()
 
@@ -572,6 +589,7 @@ def main() -> None:
         duration_override=args.duration,
         seed_override=args.seed,
         scenario_filter=args.scenarios,
+        device=args.device,
     )
 
     out_dir = Path(args.output_dir)

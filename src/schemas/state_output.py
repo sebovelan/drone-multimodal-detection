@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
@@ -152,6 +152,7 @@ class TickDiagnostics:
     heading: float = 0.0
     notes: str = ""
     stage_latencies_ms: Dict[str, float] = dataclasses.field(default_factory=dict)
+    rgb_bbox: Optional[Tuple[float, float, float, float, float]] = None
 
     def to_dict(self) -> Dict[str, object]:
         row: Dict[str, object] = {

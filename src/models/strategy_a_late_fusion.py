@@ -77,7 +77,7 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         yolo_weights: str = "yolov8n.pt",
         conf_threshold: float = 0.25,
         depth_mode: str = "auto",
-        device: Optional[str] = "cpu",
+        device: Optional[str] = "auto",
         imgsz: int = 640,
         use_synthetic_detections: bool = False,
         conf_gamma: float = 1.0,
@@ -311,5 +311,6 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
                 "fusion": fusion_ms,
                 "ukf": ukf_ms,
             },
+            rgb_bbox=rgb_dets[0].metadata.get("left_bbox") if rgb_dets else None,
         )
         return state, diag

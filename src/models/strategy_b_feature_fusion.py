@@ -396,7 +396,7 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
         pre_conf_threshold: float = 0.30,
         fusion_conf_threshold: float = 0.50,
         depth_mode: str = "auto",
-        device: Optional[str] = "cpu",
+        device: Optional[str] = "auto",
         imgsz: int = 640,
         use_synthetic_detections: bool = False,
         checkpoint_path: Optional[str | Path] = None,
@@ -718,5 +718,6 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
                 "attention": attn_ms,
                 "ukf": ukf_ms,
             },
+            rgb_bbox=rgb_dets[0].metadata.get("left_bbox") if rgb_dets else None,
         )
         return state, diag

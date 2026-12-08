@@ -32,7 +32,7 @@ class Model0RGBBaselinePipeline(BaseDronePipeline):
         yolo_weights: str = "yolov8n.pt",
         conf_threshold: float = 0.25,
         depth_mode: str = "auto",
-        device: Optional[str] = "cpu",
+        device: Optional[str] = "auto",
         imgsz: int = 640,
         use_synthetic_detections: bool = False,
         track_id: int = 1,
@@ -110,6 +110,7 @@ class Model0RGBBaselinePipeline(BaseDronePipeline):
             class_label=self.tracker.class_label,
             heading=state.heading,
             stage_latencies_ms={"rgb": rgb_ms, "kf": kf_ms},
+            rgb_bbox=left_bbox,
         )
         return state, diag
 

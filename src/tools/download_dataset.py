@@ -15,16 +15,19 @@ def main() -> None:
     os.environ["HF_HUB_DISABLE_XET"] = "1"
     from huggingface_hub import snapshot_download  # type: ignore
 
+    print(f"[INFO] Downloading NTU-ARIS MMAUD '{args.sequence}' into '{args.local_dir}'...")
     snapshot_download(
         repo_id="Yuan-Shenghai/MMAUD",
         repo_type="dataset",
         allow_patterns=[
             f"{args.sequence}/*",
+            f"{args.sequence}/**",
             "calibration/**/*.yaml",
             "calibration/*.yaml",
         ],
         local_dir=args.local_dir,
     )
+    print(f"[INFO] Download complete: {args.local_dir}")
 
 
 if __name__ == "__main__":

@@ -17,19 +17,19 @@
     "mae_z_m": 0.464,
     "smoothness_rms_accel_mps2": 16.6829,
     "smoothness_rms_jerk_mps3": 143.092,
-    "mean_inference_latency_ms": 0.325,
-    "p95_inference_latency_ms": 0.471,
-    "p99_inference_latency_ms": 0.669,
-    "throughput_fps": 3074.81,
+    "mean_inference_latency_ms": 0.319,
+    "p95_inference_latency_ms": 0.439,
+    "p99_inference_latency_ms": 0.635,
+    "throughput_fps": 3135.65,
     "realtime_10hz_compliance_rate": 1.0,
     "stage_mean_latency_ms": {
       "rgb": 0.2144,
-      "kf": 0.1101
+      "kf": 0.1039
     },
     "resource_usage": {
       "cpu_time_ms": 78.125,
-      "wall_time_ms": 79.938,
-      "peak_ram_mb": 0.185
+      "wall_time_ms": 78.608,
+      "peak_ram_mb": 0.186
     }
   },
   {
@@ -50,19 +50,19 @@
     "mae_z_m": 0.03,
     "smoothness_rms_accel_mps2": 4.1717,
     "smoothness_rms_jerk_mps3": 35.4897,
-    "mean_inference_latency_ms": 2.702,
-    "p95_inference_latency_ms": 3.59,
-    "p99_inference_latency_ms": 3.754,
-    "throughput_fps": 370.13,
+    "mean_inference_latency_ms": 2.69,
+    "p95_inference_latency_ms": 3.384,
+    "p99_inference_latency_ms": 3.535,
+    "throughput_fps": 371.74,
     "realtime_10hz_compliance_rate": 1.0,
     "stage_mean_latency_ms": {
-      "lidar": 1.7552,
-      "ukf": 0.9451
+      "lidar": 1.7372,
+      "ukf": 0.9512
     },
     "resource_usage": {
-      "cpu_time_ms": 546.875,
-      "wall_time_ms": 559.723,
-      "peak_ram_mb": 0.314
+      "cpu_time_ms": 531.25,
+      "wall_time_ms": 558.101,
+      "peak_ram_mb": 0.331
     },
     "candidate_funnel": {
       "lidar_scans_processed": 191,
@@ -92,22 +92,22 @@
     "mae_z_m": 0.0289,
     "smoothness_rms_accel_mps2": 3.1323,
     "smoothness_rms_jerk_mps3": 24.9388,
-    "mean_inference_latency_ms": 3.322,
-    "p95_inference_latency_ms": 4.174,
-    "p99_inference_latency_ms": 4.489,
-    "throughput_fps": 300.98,
+    "mean_inference_latency_ms": 3.334,
+    "p95_inference_latency_ms": 4.085,
+    "p99_inference_latency_ms": 4.197,
+    "throughput_fps": 299.98,
     "realtime_10hz_compliance_rate": 1.0,
     "stage_mean_latency_ms": {
-      "rgb": 0.4209,
-      "lidar": 1.7169,
-      "radar": 0.0016,
-      "fusion": 0.3565,
-      "ukf": 0.821
+      "rgb": 0.4191,
+      "lidar": 1.7331,
+      "radar": 0.0017,
+      "fusion": 0.3535,
+      "ukf": 0.8209
     },
     "resource_usage": {
-      "cpu_time_ms": 671.875,
-      "wall_time_ms": 686.862,
-      "peak_ram_mb": 0.248
+      "cpu_time_ms": 640.625,
+      "wall_time_ms": 690.334,
+      "peak_ram_mb": 0.259
     },
     "candidate_funnel": {
       "lidar_scans_processed": 191,
@@ -137,22 +137,22 @@
     "mae_z_m": 0.0391,
     "smoothness_rms_accel_mps2": 3.3288,
     "smoothness_rms_jerk_mps3": 25.7584,
-    "mean_inference_latency_ms": 4.669,
-    "p95_inference_latency_ms": 5.648,
-    "p99_inference_latency_ms": 6.261,
-    "throughput_fps": 214.2,
+    "mean_inference_latency_ms": 4.656,
+    "p95_inference_latency_ms": 5.541,
+    "p99_inference_latency_ms": 5.873,
+    "throughput_fps": 214.78,
     "realtime_10hz_compliance_rate": 1.0,
     "stage_mean_latency_ms": {
-      "rgb": 0.4277,
-      "lidar": 1.7487,
+      "rgb": 0.433,
+      "lidar": 1.746,
       "radar": 0.0017,
-      "attention": 1.6116,
-      "ukf": 0.8733
+      "attention": 1.6034,
+      "ukf": 0.8661
     },
     "resource_usage": {
       "cpu_time_ms": 921.875,
-      "wall_time_ms": 962.452,
-      "peak_ram_mb": 0.251
+      "wall_time_ms": 960.287,
+      "peak_ram_mb": 0.253
     },
     "candidate_funnel": {
       "lidar_scans_processed": 191,

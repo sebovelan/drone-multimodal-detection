@@ -19,6 +19,7 @@ except ImportError:
     YOLO = None
 
 from src.data.calibration import CameraCalibration
+from src.device import resolve_device
 from src.schemas.sensor_packet import BBox2D, ModalityDetection3D
 
 
@@ -32,14 +33,16 @@ class YOLODroneDetector:
         self,
         weights_path: str = "yolov8n.pt",
         conf_threshold: float = 0.25,
-        device: Optional[str] = "cpu",
+        device: Optional[str] = "auto",
         imgsz: int = 640,
         target_classes: Optional[Sequence[str]] = None,
         strict_classes: bool = False,
     ) -> None:
         self.weights_path = weights_path
         self.conf_threshold = float(conf_threshold)
-        self.device = device
+        resolved_dev, resolved_desc = resolve_device(device or "auto")
+        self.device = resolved_dev
+        self.device_description = resolved_desc
         self.imgsz = int(imgsz)
         self.target_classes = tuple(target_classes) if target_classes is not None else self.DEFAULT_UAV_CLASS_NAMES
         self.strict_classes = bool(strict_classes)

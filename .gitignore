@@ -15,14 +15,16 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Heavy raw datasets & external YOLO weights
+# Heavy raw datasets, Slurm logs & external YOLO weights
 /data/
+logs/
 models/*.pt
 models/*.pth
 models/*.onnx
 
-# Exclude bulky per-run trajectory dumps under results/, but keep curated figures & summaries
+# Exclude bulky per-run trajectory dumps & MP4 videos under results/, keeping curated figures & summaries
 results/*
+results/*.mp4
 !results/*.png
 !results/*.md
 !results/ablation_summary.csv

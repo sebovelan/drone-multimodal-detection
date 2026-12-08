@@ -19,6 +19,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from src.data.dataset_loader import MMAUDSequenceLoader
 from src.data.streaming import create_transport
 from src.data.synchronizer import MasterClockSynchronizer
+from src.device import resolve_device
+from src.evaluation.demo_video import export_demo_video
 from src.evaluation.leica_evaluator import (
     evaluate_predictions,
     plot_multi_model_comparison,
@@ -164,7 +166,7 @@ def run_single_model(
         output_path=model_out_dir / f"{model_key}_vs_leica_gt_3d.png",
         model_label=label,
     )
-    return label, pred_df, aligned_df, metrics, stream_stats
+    return label, pred_df, aligned_df, metrics, stream_stats, states, diagnostics
 
 
 def main() -> None:
@@ -189,10 +191,22 @@ def main() -> None:
     )
     parser.add_argument("--yolo-weights", type=str, default="yolov8n.pt")
     parser.add_argument("--conf-threshold", type=float, default=0.25)
-    parser.add_argument("--device", type=str, default="cpu")
+    parser.add_argument(
+        "--device",
+        type=str,
+        choices=["auto", "cuda", "cpu", "mps"],
+        default="auto",
+        help="Compute device for YOLOv8 / neural modules ('auto' selects CUDA GPU if available).",
+    )
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--depth-mode", type=str, choices=["auto", "stereo", "monocular"], default="auto")
     parser.add_argument("--master-hz", type=float, default=10.0)
+    parser.add_argument(
+        "--max-duration",
+        type=float,
+        default=None,
+        help="Optional cap on sequence duration in seconds (useful for quick local real-data runs).",
+    )
     parser.add_argument("--causal", action="store_true", help="Enforce strict zero-future-leakage causal sync (NFR-02).")
     parser.add_argument("--align-method", type=str, choices=["linear", "nearest"], default="linear")
     parser.add_argument("--distance-gate-m", type=float, default=2.0)
@@ -202,8 +216,24 @@ def main() -> None:
     parser.add_argument("--native-rgb-rate", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="results/eval")
+    parser.add_argument(
+        "--save-demo-video",
+        type=str,
+        default=None,
+        help="Optional path to export side-by-side RGB+LiDAR demo video (e.g., results/demo.mp4).",
+    )
+    parser.add_argument(
+        "--demo-video-max-frames",
+        type=int,
+        default=None,
+        help="Optional cap on number of 10Hz frames rendered into --save-demo-video.",
+    )
     parser.add_argument("--synthetic-demo", action="store_true")
     args = parser.parse_args()
+
+    resolved_device, device_desc = resolve_device(args.device)
+    args.device = resolved_device
+    print(f"[DEVICE] Active compute device: {device_desc} (resolved='{resolved_device}')")
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -233,6 +263,7 @@ def main() -> None:
         loader,
         load_images=not using_synthetic,
         load_points=True,
+        max_duration_sec=args.max_duration,
     )
     (out_dir / "sync_summary.json").write_text(json.dumps(sync_summary, indent=2), encoding="utf-8")
 
@@ -243,14 +274,33 @@ def main() -> None:
     )
     comparison_rows: List[Dict[str, Any]] = []
     plot_runs = []
+    video_candidates: Dict[str, Tuple[str, Any, Any]] = {}
 
     for key in model_keys:
         sub_dir = out_dir / key if len(model_keys) > 1 else out_dir
-        label, pred_df, aligned_df, metrics, _stats = run_single_model(
+        label, pred_df, aligned_df, metrics, _stats, states, diagnostics = run_single_model(
             key, loader, packets, args, using_synthetic, sub_dir
         )
         plot_runs.append((label, pred_df, aligned_df, metrics))
         comparison_rows.append({"label": label, **metrics})
+        video_candidates[key] = (label, states, diagnostics)
+
+    if args.save_demo_video:
+        # Prefer Strategy A fused track during --model compare, else the selected model
+        chosen_key = "strategy_a" if "strategy_a" in video_candidates else model_keys[-1]
+        v_label, v_states, v_diags = video_candidates[chosen_key]
+        v_path, v_backend, v_frames = export_demo_video(
+            packets=packets,
+            states=v_states,
+            diagnostics=v_diags,
+            gt_df=loader.gt_df,
+            registry=loader.registry,
+            output_path=args.save_demo_video,
+            model_label=v_label,
+            fps=args.master_hz,
+            max_frames=args.demo_video_max_frames,
+        )
+        print(f"[VIDEO] Saved {v_frames} frames ({v_backend}) -> {v_path.resolve()}")
 
     if len(model_keys) > 1:
         comp_path = out_dir / "comparison_summary.json"
