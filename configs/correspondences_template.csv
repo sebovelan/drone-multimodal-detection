@@ -1,0 +1,4 @@
+split,x,y,z,u,v
+# Populate >=8 non-coplanar 'train' rows and >=4 independent 'holdout' rows:
+# train,x_lidar_m,y_lidar_m,z_lidar_m,u_left_px,v_left_px
+# holdout,x_lidar_m,y_lidar_m,z_lidar_m,u_left_px,v_left_px

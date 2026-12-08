@@ -1,0 +1,167 @@
+[
+  {
+    "label": "Model 0: RGB-Only (KF)",
+    "model_name": "model0_rgb_baseline",
+    "timing_mode": "synthetic",
+    "num_ticks": 201,
+    "num_gt_samples": 101,
+    "distance_gate_m": 2.0,
+    "detection_precision": 1.0,
+    "detection_recall": 0.9303,
+    "detection_f1": 0.9639,
+    "mean_3d_euclidean_error_m": 0.5577,
+    "median_3d_euclidean_error_m": 0.4812,
+    "rmse_3d_m": 0.645,
+    "mae_x_m": 0.0806,
+    "mae_y_m": 0.2135,
+    "mae_z_m": 0.464,
+    "smoothness_rms_accel_mps2": 16.6829,
+    "smoothness_rms_jerk_mps3": 143.092,
+    "mean_inference_latency_ms": 0.325,
+    "p95_inference_latency_ms": 0.471,
+    "p99_inference_latency_ms": 0.669,
+    "throughput_fps": 3074.81,
+    "realtime_10hz_compliance_rate": 1.0,
+    "stage_mean_latency_ms": {
+      "rgb": 0.2144,
+      "kf": 0.1101
+    },
+    "resource_usage": {
+      "cpu_time_ms": 78.125,
+      "wall_time_ms": 79.938,
+      "peak_ram_mb": 0.185
+    }
+  },
+  {
+    "label": "Model 1: LiDAR-Only (UKF)",
+    "model_name": "model1_lidar_baseline",
+    "timing_mode": "synthetic",
+    "num_ticks": 201,
+    "num_gt_samples": 101,
+    "distance_gate_m": 2.0,
+    "detection_precision": 1.0,
+    "detection_recall": 0.9453,
+    "detection_f1": 0.9719,
+    "mean_3d_euclidean_error_m": 0.0746,
+    "median_3d_euclidean_error_m": 0.0688,
+    "rmse_3d_m": 0.0809,
+    "mae_x_m": 0.0405,
+    "mae_y_m": 0.0413,
+    "mae_z_m": 0.03,
+    "smoothness_rms_accel_mps2": 4.1717,
+    "smoothness_rms_jerk_mps3": 35.4897,
+    "mean_inference_latency_ms": 2.702,
+    "p95_inference_latency_ms": 3.59,
+    "p99_inference_latency_ms": 3.754,
+    "throughput_fps": 370.13,
+    "realtime_10hz_compliance_rate": 1.0,
+    "stage_mean_latency_ms": {
+      "lidar": 1.7552,
+      "ukf": 0.9451
+    },
+    "resource_usage": {
+      "cpu_time_ms": 546.875,
+      "wall_time_ms": 559.723,
+      "peak_ram_mb": 0.314
+    },
+    "candidate_funnel": {
+      "lidar_scans_processed": 191,
+      "mean_raw_points": 63.35,
+      "mean_voxel_points": 62.79,
+      "mean_foreground_points": 16.39,
+      "mean_dbscan_clusters": 1.28,
+      "background_reduction_pct": 74.12,
+      "mean_accepted_detections": 0.945
+    }
+  },
+  {
+    "label": "Strategy A: Bayesian Late Fusion (UKF)",
+    "model_name": "strategy_a_late_fusion",
+    "timing_mode": "synthetic",
+    "num_ticks": 201,
+    "num_gt_samples": 101,
+    "distance_gate_m": 2.0,
+    "detection_precision": 1.0,
+    "detection_recall": 0.99,
+    "detection_f1": 0.995,
+    "mean_3d_euclidean_error_m": 0.0515,
+    "median_3d_euclidean_error_m": 0.05,
+    "rmse_3d_m": 0.0555,
+    "mae_x_m": 0.0235,
+    "mae_y_m": 0.024,
+    "mae_z_m": 0.0289,
+    "smoothness_rms_accel_mps2": 3.1323,
+    "smoothness_rms_jerk_mps3": 24.9388,
+    "mean_inference_latency_ms": 3.322,
+    "p95_inference_latency_ms": 4.174,
+    "p99_inference_latency_ms": 4.489,
+    "throughput_fps": 300.98,
+    "realtime_10hz_compliance_rate": 1.0,
+    "stage_mean_latency_ms": {
+      "rgb": 0.4209,
+      "lidar": 1.7169,
+      "radar": 0.0016,
+      "fusion": 0.3565,
+      "ukf": 0.821
+    },
+    "resource_usage": {
+      "cpu_time_ms": 671.875,
+      "wall_time_ms": 686.862,
+      "peak_ram_mb": 0.248
+    },
+    "candidate_funnel": {
+      "lidar_scans_processed": 191,
+      "mean_raw_points": 63.35,
+      "mean_voxel_points": 62.79,
+      "mean_foreground_points": 16.39,
+      "mean_dbscan_clusters": 1.28,
+      "background_reduction_pct": 74.12,
+      "mean_accepted_detections": 0.99
+    }
+  },
+  {
+    "label": "Strategy B: Cross-Modal Attn (UKF)",
+    "model_name": "strategy_b_feature_fusion",
+    "timing_mode": "synthetic",
+    "num_ticks": 201,
+    "num_gt_samples": 101,
+    "distance_gate_m": 2.0,
+    "detection_precision": 1.0,
+    "detection_recall": 0.99,
+    "detection_f1": 0.995,
+    "mean_3d_euclidean_error_m": 0.0844,
+    "median_3d_euclidean_error_m": 0.0836,
+    "rmse_3d_m": 0.093,
+    "mae_x_m": 0.0465,
+    "mae_y_m": 0.0427,
+    "mae_z_m": 0.0391,
+    "smoothness_rms_accel_mps2": 3.3288,
+    "smoothness_rms_jerk_mps3": 25.7584,
+    "mean_inference_latency_ms": 4.669,
+    "p95_inference_latency_ms": 5.648,
+    "p99_inference_latency_ms": 6.261,
+    "throughput_fps": 214.2,
+    "realtime_10hz_compliance_rate": 1.0,
+    "stage_mean_latency_ms": {
+      "rgb": 0.4277,
+      "lidar": 1.7487,
+      "radar": 0.0017,
+      "attention": 1.6116,
+      "ukf": 0.8733
+    },
+    "resource_usage": {
+      "cpu_time_ms": 921.875,
+      "wall_time_ms": 962.452,
+      "peak_ram_mb": 0.251
+    },
+    "candidate_funnel": {
+      "lidar_scans_processed": 191,
+      "mean_raw_points": 63.35,
+      "mean_voxel_points": 62.79,
+      "mean_foreground_points": 16.39,
+      "mean_dbscan_clusters": 1.28,
+      "background_reduction_pct": 74.12,
+      "mean_accepted_detections": 0.99
+    }
+  }
+]

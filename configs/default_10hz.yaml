@@ -1,0 +1,54 @@
+# Default 10Hz Master-Clock & Unified Pipeline Configuration (NFR-01, NFR-03)
+master_clock:
+  hz: 10.0
+  causal: false
+  tolerances_ms:
+    rgb: 50.0
+    lidar_360: 60.0
+    radar: 60.0
+
+transport:
+  backend: "in_memory"   # in_memory | zmq | redis
+  capacity: 64
+  policy: "block"        # block (lossless default) | drop-oldest (paced real-time)
+
+model0_rgb_baseline:
+  yolo_weights: "yolov8n.pt"
+  conf_threshold: 0.25
+  depth_mode: "auto"     # auto | stereo | monocular
+  device: "cpu"
+  imgsz: 640
+  process_noise_pos: 0.05
+  process_noise_vel: 0.80
+  measurement_noise_std: 0.25
+
+model1_lidar_baseline:
+  eps: 0.50
+  min_samples: 3
+  voxel_size: 0.08
+  max_extent_m: 1.6
+  min_altitude_world_m: 2.5
+  background_mode: "adaptive"   # adaptive | frozen
+  background_voxel_m: 0.50
+  background_occupancy: 0.30
+
+strategy_a_late_fusion:
+  conf_gamma: 1.0
+  init_agreement_gate_m: 3.0
+  ukf_accel_tau_sec: 1.5
+  ukf_gate_chi2_threshold: 25.0
+
+strategy_b_feature_fusion:
+  latent_dim: 64
+  num_heads: 4
+  pre_conf_threshold: 0.30
+  fusion_conf_threshold: 0.50
+  checkpoint: "models/strategy_b_attention.npz"
+  seed: 123
+  train_seeds: [101, 102, 103]
+
+evaluation:
+  alignment_method: "linear"   # linear | nearest
+  distance_gate_m: 2.0
+  gt_hz: 5.0
+  realtime_budget_ms: 100.0

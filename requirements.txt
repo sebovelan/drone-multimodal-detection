@@ -1,8 +1,17 @@
+# Unified MMAUD Multimodal Drone Detection & Tracking Dependencies
+# Python 3.10+; install a PyTorch build matching your hardware (CPU/CUDA/MPS).
 numpy>=1.24.0
 pandas>=2.0.0
 scipy>=1.10.0
 opencv-python>=4.8.0
-ultralytics>=8.0.0
-filterpy>=1.4.5
 matplotlib>=3.7.0
-pyyaml>=6.0
+PyYAML>=6.0
+filterpy>=1.4.5
+scikit-learn>=1.3.0
+torch>=2.0.0
+ultralytics>=8.0.0
+pytest>=7.4.0
+# Optional streaming transports & dataset downloads:
+# pyzmq>=25.0.0
+# redis>=5.0.0
+# huggingface_hub>=0.20.0

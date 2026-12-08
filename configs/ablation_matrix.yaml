@@ -1,0 +1,86 @@
+# M4 Automated Ablation, Sensor-Dropout & Clutter Stress-Test Matrix (FR-13, NFR-01, NFR-08)
+seed: 42
+master_hz: 10.0
+duration_sec: 20.0
+transport_backend: "in_memory"
+transport_policy: "block"
+strategy_b_checkpoint: "models/strategy_b_attention.npz"
+
+models:
+  - model0_rgb
+  - model1_lidar
+  - strategy_a
+  - strategy_b
+
+scenarios:
+  - name: baseline_full
+    category: baseline
+    description: "Nominal full sensors (RGB stereo + LiDAR 360)"
+    seed_offset: 0
+
+  - name: rgb_only_no_lidar
+    category: sensor_removal
+    description: "Sensor removal: 100% LiDAR dropped (RGB only)"
+    drop_rates:
+      lidar_360: 1.0
+    seed_offset: 1
+
+  - name: lidar_only_no_rgb
+    category: sensor_removal
+    description: "Sensor removal: 100% RGB dropped (LiDAR only)"
+    drop_rates:
+      rgb: 1.0
+    seed_offset: 2
+
+  - name: lidar_dropout_30
+    category: lidar_dropout
+    description: "30% random LiDAR dropout (sparse/long-range returns)"
+    drop_rates:
+      lidar_360: 0.30
+    seed_offset: 3
+
+  - name: lidar_dropout_50
+    category: lidar_dropout
+    description: "50% random LiDAR dropout (severe LiDAR degradation)"
+    drop_rates:
+      lidar_360: 0.50
+    seed_offset: 4
+
+  - name: rgb_dropout_30
+    category: rgb_dropout
+    description: "30% random RGB dropout (glare/motion blur)"
+    drop_rates:
+      rgb: 0.30
+    seed_offset: 5
+
+  - name: rgb_dropout_50
+    category: rgb_dropout
+    description: "50% random RGB dropout (heavy occlusion/glare)"
+    drop_rates:
+      rgb: 0.50
+    seed_offset: 6
+
+  - name: burst_blackout_lidar_1_5s
+    category: burst_blackout
+    description: "Continuous 1.5s LiDAR blackout (ticks 80..95) testing UKF coasting & recovery"
+    burst_blackouts:
+      - modality: lidar_360
+        start_tick: 80
+        duration_ticks: 15
+    seed_offset: 7
+
+  - name: burst_blackout_rgb_1_5s
+    category: burst_blackout
+    description: "Continuous 1.5s RGB blackout (ticks 80..95) testing UKF coasting & recovery"
+    burst_blackouts:
+      - modality: rgb
+        start_tick: 80
+        duration_ticks: 15
+    seed_offset: 8
+
+  - name: elevated_clutter
+    category: clutter_stress
+    description: "Elevated LiDAR clutter (+4 false clusters/scan) & spurious low-conf RGB false positives"
+    extra_lidar_clutter_clusters: 4
+    rgb_spurious_fp_rate: 0.30
+    seed_offset: 9

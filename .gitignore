@@ -1,33 +1,33 @@
-# Byte-compiled / optimized / DLL files
+# Python caches & build artifacts
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
 
-# Virtual environments
+# Virtual environments & OS files
 .venv/
 venv/
-env/
-ENV/
-
-# ROS bag files & raw dataset sequences
-*.bag
-data/raw/
-data/mmaud_*/
-
-# Pretrained & fine-tuned PyTorch / YOLO model weights
-*.pt
-*.pth
-*.onnx
-*.engine
-
-# IDE & OS metadata
-.vscode/
-.idea/
 .DS_Store
 Thumbs.db
 
-# Explicitly track evaluation outputs for supervisor meetings
-!results/
+# Heavy raw datasets & external YOLO weights
+/data/
+models/*.pt
+models/*.pth
+models/*.onnx
+
+# Exclude bulky per-run trajectory dumps under results/, but keep curated figures & summaries
+results/*
 !results/*.png
-!results/*.json
-!results/*.csv
+!results/*.md
+!results/ablation_summary.csv
+!results/ablation_summary.json
+!results/compare_4way/
+results/compare_4way/*
+!results/compare_4way/multi_model_comparison_3d.png
+!results/compare_4way/comparison_summary.json

@@ -1,0 +1,38 @@
+# Unified MMAUD Camera Intrinsics & Multi-Sensor SE(3) Extrinsics Template
+# Supported camera_model values: "fisheye" (equidistant), "pinhole", "omni" (Kalibr omni+radtan)
+cam0:
+  camera_model: "fisheye"
+  distortion_model: "equidistant"
+  resolution: [1280, 720]
+  intrinsics: [460.0, 460.0, 640.0, 360.0]   # For omni: [xi, fx, fy, cx, cy]
+  distortion_coeffs: [-0.04, 0.008, -0.001, 0.0]
+
+cam1:
+  T_cn_cnm1:
+    - [1.0, 0.0, 0.0, -0.24]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+
+baseline: 0.24
+assumed_drone_width_m: 0.55
+
+# Homogeneous 4x4 SE(3) transforms mapping sensor local frames to Leica world frame
+extrinsics:
+  validated: false
+  provenance: "template_default"
+  T_world_cam:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  T_world_lidar:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  T_world_radar:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
