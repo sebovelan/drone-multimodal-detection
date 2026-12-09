@@ -199,7 +199,7 @@ class TestStrategyBCrossModalAttention(unittest.TestCase):
             elif 100 <= pkt.tick_idx < 120:
                 degraded.append(pkt.with_dropped_modalities(["lidar_360"]))
             elif 140 <= pkt.tick_idx < 145:
-                degraded.append(pkt.with_dropped_modalities(["rgb", "lidar_360", "radar"]))
+                degraded.append(pkt.with_dropped_modalities(["rgb", "lidar_360", "radar", "audio"]))
             else:
                 degraded.append(pkt)
 

@@ -30,6 +30,8 @@ results/*.mp4
 !results/*.md
 !results/ablation_summary.csv
 !results/ablation_summary.json
+!results/mavic3_4mod_comparison.json
+!results/synthetic_4mod_comparison.json
 !results/compare_4way/
 results/compare_4way/*
 !results/compare_4way/multi_model_comparison_3d.png

@@ -204,7 +204,7 @@ class TestModel1AndStrategyA(unittest.TestCase):
                 degraded.append(pkt.with_dropped_modalities(["lidar_360"]))
             elif 140 <= pkt.tick_idx < 145:
                 # 0.5s total sensor blackout -> UKF coasts cleanly
-                degraded.append(pkt.with_dropped_modalities(["rgb", "lidar_360", "radar"]))
+                degraded.append(pkt.with_dropped_modalities(["rgb", "lidar_360", "radar", "audio"]))
             elif pkt.tick_idx == 160 and pkt.has_lidar:
                 # Empty LiDAR point cloud frame edge case
                 empty_lidar = LiDARPayload(timestamp=pkt.master_timestamp, frame_idx=160, points=np.empty((0, 3)))
@@ -217,6 +217,7 @@ class TestModel1AndStrategyA(unittest.TestCase):
                         rgb=pkt.rgb,
                         lidar_360=empty_lidar,
                         radar=pkt.radar,
+                        audio=pkt.audio,
                         sequence_id=pkt.sequence_id,
                     )
                 )

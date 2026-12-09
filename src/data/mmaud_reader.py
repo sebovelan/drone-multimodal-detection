@@ -11,7 +11,8 @@ Clean, lazy-loading refactor of colleague's `mmaud_reader.py` supporting:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional, Tuple
+import wave
 import numpy as np
 import pandas as pd
 
@@ -24,17 +25,20 @@ except ImportError:
 class MMAUDReader:
     """Lazy timestamp-sorted reader for native MMAUD V1 filesystem directories."""
 
-    def __init__(self, sequence_dir: str | Path) -> None:
+    def __init__(self, sequence_dir: str | Path, audio_dir: Optional[str | Path] = None) -> None:
         self.sequence_dir = Path(sequence_dir)
         self.image_dir = self.sequence_dir / "image"
         self.lidar_dir = self.sequence_dir / "lidar_360"
         self.radar_dir = self.sequence_dir / "radar_enhance_pcl"
         self.gt_dir = self.sequence_dir / "ground_truth"
+        self.audio_dir = Path(audio_dir) if audio_dir else (self.sequence_dir / "audio")
 
         self.image_files: List[Path] = self._sorted_files(self.image_dir, "*.png")
         self.lidar_files: List[Path] = self._sorted_files(self.lidar_dir, "*.npy")
         self.radar_files: List[Path] = self._sorted_files(self.radar_dir, "*.npy")
         self.gt_files: List[Path] = self._sorted_files(self.gt_dir, "*.npy")
+        self.audio_npy_files: List[Path] = self._sorted_files(self.audio_dir, "*.npy")
+        self.audio_wav_files: List[Path] = sorted(self.audio_dir.glob("*.wav")) if self.audio_dir.is_dir() else []
 
     @staticmethod
     def _sorted_files(directory: Path, pattern: str) -> List[Path]:
@@ -115,7 +119,7 @@ class MMAUDReader:
             yield self.get_lidar(index)
 
     def get_radar(self, index: int) -> Dict[str, object]:
-        """Lazily load optional mmWave radar point cloud at `index`."""
+        """Lazily load mmWave radar point cloud at `index`."""
         path = self.radar_files[index]
         points = np.load(path, allow_pickle=False)
         if points.ndim == 1 and points.size == 0:
@@ -127,6 +131,76 @@ class MMAUDReader:
             "timestamp": self._parse_timestamp(path),
             "points": np.asarray(points, dtype=np.float64),
         }
+
+    def load_audio_windows(
+        self,
+        window_sec: float = 0.1,
+        max_duration_sec: Optional[float] = None,
+        origin_timestamp: Optional[float] = None,
+    ) -> List[Dict[str, object]]:
+        """
+        Load 4-channel audio into 100 ms windows aligned to `origin_timestamp`.
+        Supports:
+          - Pre-windowed timestamped `.npy` arrays of shape (C, N)
+          - MMAUD V2/V3 4-file WAV directory (`1.wav`, `2.wav`, `3.wav`, `4.wav`)
+        """
+        windows: List[Dict[str, object]] = []
+        if self.audio_npy_files:
+            for idx, p in enumerate(self.audio_npy_files):
+                wf = np.load(p, allow_pickle=False)
+                if wf.ndim == 1:
+                    wf = wf[None, :]
+                windows.append(
+                    {
+                        "frame_idx": idx,
+                        "timestamp": self._parse_timestamp(p),
+                        "waveform": np.asarray(wf, dtype=np.float32),
+                        "sample_rate": int(round(wf.shape[1] / max(window_sec, 1e-4))),
+                    }
+                )
+            return windows
+
+        if not self.audio_wav_files:
+            return []
+
+        channels: List[np.ndarray] = []
+        sample_rate = 16000
+        for wav_path in self.audio_wav_files[:4]:
+            with wave.open(str(wav_path), "rb") as wf:
+                sample_rate = wf.getframerate()
+                n_frames = wf.getnframes()
+                if max_duration_sec is not None:
+                    n_frames = min(n_frames, int(round(max_duration_sec * sample_rate)))
+                sampwidth = wf.getsampwidth()
+                raw = wf.readframes(n_frames)
+                n_ch = wf.getnchannels()
+            dtype = np.int16 if sampwidth == 2 else np.int32
+            scale = float(2 ** (8 * sampwidth - 1))
+            sig = np.frombuffer(raw, dtype=dtype).astype(np.float32) / scale
+            if n_ch > 1:
+                sig = sig.reshape(-1, n_ch)[:, 0]
+            channels.append(sig)
+
+        min_len = min(len(c) for c in channels)
+        if min_len == 0:
+            return []
+        stacked = np.stack([c[:min_len] for c in channels], axis=0)  # (C, total_samples)
+        step = max(1, int(round(window_sec * sample_rate)))
+        t0 = origin_timestamp if origin_timestamp is not None else (
+            self._parse_timestamp(self.image_files[0]) if self.image_files else 0.0
+        )
+        n_win = min_len // step
+        for idx in range(n_win):
+            seg = stacked[:, idx * step : (idx + 1) * step]
+            windows.append(
+                {
+                    "frame_idx": idx,
+                    "timestamp": float(t0 + idx * window_sec),
+                    "waveform": seg,
+                    "sample_rate": sample_rate,
+                }
+            )
+        return windows
 
     def load_ground_truth(self) -> pd.DataFrame:
         """Load 5Hz Leica MS60 ground truth `.npy` files into DataFrame [t, x, y, z]."""

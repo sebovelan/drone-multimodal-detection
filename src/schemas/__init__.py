@@ -1,6 +1,7 @@
 """Strict shared data contracts for 10Hz sensor packets and 3D track state outputs."""
 
 from src.schemas.sensor_packet import (
+    AudioPayload,
     CANONICAL_MODALITIES,
     MODALITY_INDEX,
     LiDARPayload,
@@ -31,6 +32,7 @@ __all__ = [
     "RGBPayload",
     "LiDARPayload",
     "RadarPayload",
+    "AudioPayload",
     "SynchronizedSensorPacket",
     "ModalityDetection3D",
     "CANONICAL_STATE_COLUMNS",

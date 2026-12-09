@@ -146,7 +146,12 @@ def run_ablation_suite(
 
     using_synthetic = bool(synthetic_demo or sequence_dir is None)
     if using_synthetic:
-        loader = MMAUDSequenceLoader.generate_synthetic_sequence(duration_sec=duration_sec, seed=seed)
+        loader = MMAUDSequenceLoader.generate_synthetic_sequence(
+            duration_sec=duration_sec,
+            include_radar=False,
+            include_audio=False,
+            seed=seed,
+        )
     else:
         loader = MMAUDSequenceLoader(sequence_dir)
         if not loader.is_valid_sequence():

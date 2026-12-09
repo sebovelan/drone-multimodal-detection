@@ -27,7 +27,7 @@ except ImportError:
 
 from src.data.calibration import CalibrationRegistry, CameraCalibration, make_se3
 from src.data.mmaud_reader import MMAUDReader
-from src.schemas.sensor_packet import BBox2D, LiDARPayload, RGBPayload, RadarPayload
+from src.schemas.sensor_packet import AudioPayload, BBox2D, LiDARPayload, RGBPayload, RadarPayload
 
 
 @dataclasses.dataclass
@@ -98,7 +98,7 @@ class LiDARRecord:
 
 @dataclasses.dataclass
 class RadarRecord:
-    """Optional lazy reference or synthetic container for a single mmWave radar scan."""
+    """Lazy reference or synthetic container for a single mmWave radar scan."""
 
     frame_idx: int
     timestamp: float
@@ -117,6 +117,28 @@ class RadarRecord:
             timestamp=self.timestamp,
             frame_idx=self.frame_idx,
             points=pts,
+        )
+
+
+@dataclasses.dataclass
+class AudioRecord:
+    """Lazy reference or synthetic container for a 100 ms 4-channel audio window."""
+
+    frame_idx: int
+    timestamp: float
+    waveform: Optional[np.ndarray] = None
+    sample_rate: int = 16000
+    _loader_fn: Optional[Callable[[], np.ndarray]] = dataclasses.field(default=None, repr=False)
+
+    def to_payload(self, load_audio: bool = True) -> AudioPayload:
+        wf = self.waveform
+        if load_audio and wf is None and self._loader_fn is not None:
+            wf = self._loader_fn()
+        return AudioPayload(
+            timestamp=self.timestamp,
+            frame_idx=self.frame_idx,
+            waveform=wf,
+            sample_rate=self.sample_rate,
         )
 
 
@@ -148,13 +170,16 @@ class MMAUDSequenceLoader:
         sequence_dir: Optional[str | Path] = None,
         calibration_path: Optional[str | Path] = None,
         extrinsics_json: Optional[str | Path] = None,
+        audio_dir: Optional[str | Path] = None,
     ) -> None:
         self.sequence_dir = Path(sequence_dir) if sequence_dir else None
+        self.audio_dir = Path(audio_dir) if audio_dir else None
         self.registry = CalibrationRegistry()
         self.gt_df: pd.DataFrame = pd.DataFrame(columns=["t", "x", "y", "z"])
         self.rgb_records: List[RGBRecord] = []
         self.lidar_records: List[LiDARRecord] = []
         self.radar_records: List[RadarRecord] = []
+        self.audio_records: List[AudioRecord] = []
         self.mmaud_reader: Optional[MMAUDReader] = None
         self.is_synthetic: bool = False
         self.sequence_id: str = self.sequence_dir.name if self.sequence_dir else "synthetic_demo"
@@ -190,12 +215,14 @@ class MMAUDSequenceLoader:
 
     def is_valid_sequence(self) -> bool:
         """Return True if sequence contains at least one sensor stream and Leica ground truth."""
-        has_sensor = bool(self.rgb_records or self.lidar_records or self.radar_records)
+        has_sensor = bool(
+            self.rgb_records or self.lidar_records or self.radar_records or self.audio_records
+        )
         return has_sensor and not self.gt_df.empty
 
     def _load_native_mmaud(self, autodiscover_calib: bool) -> None:
         assert self.sequence_dir is not None
-        reader = MMAUDReader(self.sequence_dir)
+        reader = MMAUDReader(self.sequence_dir, audio_dir=self.audio_dir)
         self.mmaud_reader = reader
         self.gt_df = reader.load_ground_truth()
 
@@ -240,6 +267,17 @@ class MMAUDSequenceLoader:
 
             self.radar_records.append(
                 RadarRecord(frame_idx=idx, timestamp=ts, points_path=r_path, _loader_fn=_make_radar_loader)
+            )
+
+        origin_t = float(self.gt_df["t"].iloc[0]) if not self.gt_df.empty else None
+        for win in reader.load_audio_windows(window_sec=0.1, origin_timestamp=origin_t):
+            self.audio_records.append(
+                AudioRecord(
+                    frame_idx=int(win["frame_idx"]),
+                    timestamp=float(win["timestamp"]),
+                    waveform=win["waveform"],  # type: ignore[arg-type]
+                    sample_rate=int(win["sample_rate"]),
+                )
             )
 
     def _load_legacy_calibration(self) -> None:
@@ -341,12 +379,18 @@ class MMAUDSequenceLoader:
         duration_sec: float = 20.0,
         rgb_fps: float = 30.0,
         lidar_hz: float = 10.0,
+        radar_hz: float = 15.0,
+        audio_hz: float = 10.0,
         gt_hz: float = 5.0,
         dropout_rate: float = 0.06,
         lidar_dropout_rate: float = 0.04,
+        radar_dropout_rate: float = 0.05,
+        audio_dropout_rate: float = 0.03,
         pixel_noise_std: float = 1.2,
         lidar_noise_std: float = 0.05,
-        include_radar: bool = False,
+        radar_noise_std: float = 0.18,
+        include_radar: bool = True,
+        include_audio: bool = True,
         seed: int = 42,
     ) -> "MMAUDSequenceLoader":
         """
@@ -538,16 +582,80 @@ class MMAUDSequenceLoader:
                 )
             )
 
-        # 4. Optional 10Hz Radar stream (disabled by default -> mask[2] = 0)
+        # 4. 15Hz mmWave Radar stream (target returns + Doppler + static background clutter)
         if include_radar:
-            n_rad = int(round(duration_sec * 10.0)) + 1
+            static_radar_bg = np.column_stack(
+                [
+                    rng.uniform(-8.0, 8.0, 20),
+                    rng.uniform(-6.0, 6.0, 20),
+                    rng.uniform(1.0, 3.5, 20),
+                    np.zeros(20, dtype=np.float64),  # Zero Doppler static reflectors
+                ]
+            )
+            n_rad = int(round(duration_sec * radar_hz)) + 1
             t_rad = np.linspace(0.0, duration_sec, n_rad)
             x_r, y_r, z_r = true_trajectory(t_rad)
+            dt_r = max(1.0 / radar_hz, 1e-3)
+            vx_r = np.gradient(x_r, dt_r)
+            vy_r = np.gradient(y_r, dt_r)
+            vz_r = np.gradient(z_r, dt_r)
+
             for idx in range(n_rad):
-                pt = np.array(
-                    [[x_r[idx] + rng.normal(0.0, 0.25), y_r[idx] + rng.normal(0.0, 0.25), z_r[idx] + rng.normal(0.0, 0.20)]],
-                    dtype=np.float64,
+                if rng.random() < radar_dropout_rate:
+                    continue
+                pos_w = np.array([x_r[idx], y_r[idx], z_r[idx]], dtype=np.float64)
+                vel_w = np.array([vx_r[idx], vy_r[idx], vz_r[idx]], dtype=np.float64)
+                rng_norm = max(float(np.linalg.norm(pos_w)), 1e-3)
+                doppler = float(np.dot(pos_w, vel_w) / rng_norm)
+                pos_rad = np.linalg.inv(loader.registry.T_world_radar)[:3, :3] @ (
+                    pos_w - loader.registry.T_world_radar[:3, 3]
                 )
-                loader.radar_records.append(RadarRecord(frame_idx=idx, timestamp=float(t_rad[idx]), points=pt))
+                n_r_pts = int(rng.integers(5, 11))
+                scan_bias = rng.normal(0.0, radar_noise_std, size=3)
+                target_xyz = pos_rad + scan_bias + rng.normal(0.0, 0.12, size=(n_r_pts, 3))
+                target_dop = np.full((n_r_pts, 1), doppler) + rng.normal(0.0, 0.15, size=(n_r_pts, 1))
+                bg_noisy = static_radar_bg.copy()
+                bg_noisy[:, :3] += rng.normal(0.0, 0.03, size=(len(bg_noisy), 3))
+                pts_4d = np.vstack([bg_noisy, np.hstack([target_xyz, target_dop])])
+                loader.radar_records.append(
+                    RadarRecord(frame_idx=idx, timestamp=float(t_rad[idx]), points=pts_4d)
+                )
+
+        # 5. 10Hz 4-Channel Microphone Array Audio (100 ms windows, 16 kHz, physical TDOA + rotor harmonics)
+        if include_audio:
+            fs = 16000
+            n_samp = int(round(fs / audio_hz))  # 1600 samples per 100 ms window
+            t_local = np.arange(n_samp, dtype=np.float64) / fs
+            # 4-mic square array (0.20 m aperture) in XY plane around origin
+            mic_pos = np.array(
+                [[-0.10, -0.10, 0.0], [0.10, -0.10, 0.0], [0.10, 0.10, 0.0], [-0.10, 0.10, 0.0]],
+                dtype=np.float64,
+            )
+            c_sound = 343.0
+            n_aud = int(round(duration_sec * audio_hz)) + 1
+            t_aud = np.linspace(0.0, duration_sec, n_aud)
+            x_a, y_a, z_a = true_trajectory(t_aud)
+            for idx in range(n_aud):
+                if rng.random() < audio_dropout_rate:
+                    continue
+                pos_w = np.array([x_a[idx], y_a[idx], z_a[idx]], dtype=np.float64)
+                dist = max(float(np.linalg.norm(pos_w)), 1.0)
+                u_dir = pos_w / dist
+                f0 = 175.0 + 6.0 * np.sin(0.5 * t_aud[idx])
+                amp = float(np.clip(2.4 / dist, 0.08, 0.65))
+                wf = np.zeros((4, n_samp), dtype=np.float32)
+                for ch in range(4):
+                    tau = -float(np.dot(mic_pos[ch], u_dir)) / c_sound
+                    t_del = t_local - tau
+                    sig = (
+                        0.50 * np.sin(2.0 * np.pi * f0 * t_del)
+                        + 0.30 * np.sin(2.0 * np.pi * 2.0 * f0 * t_del + 0.4)
+                        + 0.15 * np.sin(2.0 * np.pi * 3.0 * f0 * t_del + 0.9)
+                        + 0.08 * np.sin(2.0 * np.pi * 4.0 * f0 * t_del + 1.3)
+                    )
+                    wf[ch] = (amp * sig + rng.normal(0.0, 0.035, size=n_samp)).astype(np.float32)
+                loader.audio_records.append(
+                    AudioRecord(frame_idx=idx, timestamp=float(t_aud[idx]), waveform=wf, sample_rate=fs)
+                )
 
         return loader

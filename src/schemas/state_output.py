@@ -146,7 +146,7 @@ class TickDiagnostics:
     t: float
     detected: bool
     latency_ms: float
-    active_mask: Tuple[int, int, int] = (0, 0, 0)
+    active_mask: Tuple[int, ...] = (0, 0, 0, 0)
     model_name: str = "unknown"
     class_label: str = "drone"
     heading: float = 0.0
@@ -155,13 +155,16 @@ class TickDiagnostics:
     rgb_bbox: Optional[Tuple[float, float, float, float, float]] = None
 
     def to_dict(self) -> Dict[str, object]:
+        m = self.active_mask
+        mask_audio = int(m[3]) if len(m) >= 4 else 0
         row: Dict[str, object] = {
             "t": float(self.t),
             "detected": bool(self.detected),
             "latency_ms": float(self.latency_ms),
-            "mask_rgb": int(self.active_mask[0]),
-            "mask_lidar": int(self.active_mask[1]),
-            "mask_radar": int(self.active_mask[2]),
+            "mask_rgb": int(m[0]) if len(m) >= 1 else 0,
+            "mask_lidar": int(m[1]) if len(m) >= 2 else 0,
+            "mask_radar": int(m[2]) if len(m) >= 3 else 0,
+            "mask_audio": mask_audio,
             "model_name": self.model_name,
             "class_label": self.class_label,
             "heading": float(self.heading),
@@ -226,6 +229,7 @@ def diagnostics_to_dataframe(diags: Sequence[TickDiagnostics]) -> pd.DataFrame:
         "mask_rgb",
         "mask_lidar",
         "mask_radar",
+        "mask_audio",
         "model_name",
         "class_label",
         "heading",

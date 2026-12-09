@@ -28,6 +28,8 @@ from src.evaluation.leica_evaluator import (
 )
 from src.models.model0_rgb_baseline import Model0RGBBaselinePipeline
 from src.models.model1_lidar_baseline import Model1LiDARBaselinePipeline
+from src.models.model2_radar_baseline import Model2RadarBaselinePipeline
+from src.models.model3_audio_baseline import Model3AudioBaselinePipeline
 from src.models.strategy_a_late_fusion import StrategyALateFusionPipeline
 from src.models.strategy_b_feature_fusion import StrategyBFeatureFusionPipeline
 from src.schemas.sensor_packet import SynchronizedSensorPacket
@@ -64,6 +66,16 @@ def build_pipeline(
         return (
             "Model 1: LiDAR-Only (UKF)",
             Model1LiDARBaselinePipeline(registry=loader.registry),
+        )
+    if model_key == "model2_radar":
+        return (
+            "Model 2: Radar-Only (UKF)",
+            Model2RadarBaselinePipeline(registry=loader.registry),
+        )
+    if model_key == "model3_audio":
+        return (
+            "Model 3: Audio-Only (Presence)",
+            Model3AudioBaselinePipeline(),
         )
     if model_key == "strategy_a":
         return (
@@ -179,10 +191,11 @@ def main() -> None:
     parser.add_argument(
         "--model",
         type=str,
-        choices=["model0_rgb", "model1_lidar", "strategy_a", "strategy_b", "compare"],
+        choices=["model0_rgb", "model1_lidar", "model2_radar", "model3_audio", "strategy_a", "strategy_b", "compare"],
         default="model0_rgb",
         help="Model to run, or 'compare' to run Model 0, Model 1, Strategy A, and Strategy B side-by-side.",
     )
+    parser.add_argument("--audio-dir", type=str, default=None, help="Optional 4-channel WAV audio directory.")
     parser.add_argument(
         "--strategy-b-checkpoint",
         type=str,
@@ -252,6 +265,7 @@ def main() -> None:
             seq_path,
             calibration_path=args.calibration,
             extrinsics_json=args.extrinsics_json,
+            audio_dir=args.audio_dir,
         )
         if not loader.is_valid_sequence():
             raise FileNotFoundError(

@@ -36,7 +36,7 @@ class TestSchemasAndCalibration(unittest.TestCase):
             lidar_360=lidar,
             radar=None,
         )
-        self.assertEqual(pkt.mask_tuple, (1, 1, 0))
+        self.assertEqual(pkt.mask_tuple, (1, 1, 0, 0))
         self.assertTrue(pkt.has_rgb)
         self.assertTrue(pkt.has_lidar)
         self.assertFalse(pkt.has_radar)
@@ -48,7 +48,7 @@ class TestSchemasAndCalibration(unittest.TestCase):
 
         # Drop RGB -> strict None payload & None delta
         dropped = pkt.with_dropped_modalities(["rgb"])
-        self.assertEqual(dropped.mask_tuple, (0, 1, 0))
+        self.assertEqual(dropped.mask_tuple, (0, 1, 0, 0))
         self.assertIsNone(dropped.rgb)
         self.assertIsNone(dropped.sensor_deltas_ms["rgb"])
         self.assertIsNotNone(dropped.lidar_360)

@@ -31,6 +31,7 @@ from src.data.calibration import CameraCalibration, make_se3, transform_points
 from src.data.dataset_loader import MMAUDSequenceLoader
 from src.data.synchronizer import MasterClockSynchronizer
 from src.device import resolve_device
+from src.modalities.radar_detector import RadarFrontEnd
 from src.sensors.lidar_detector import LiDARFrontEnd
 from src.sensors.rgb_detector import Geometry3DLifter, YOLODroneDetector
 
@@ -328,14 +329,47 @@ def auto_calibrate_sequence(
 
     print(f"[CALIB] Camera T_world_cam solved ({cam_method}): {cam_stats}")
 
-    # 3. Compose exact consistent T_cam_lidar = inv(T_world_cam) @ T_world_lidar
+    # 3. Solve T_world_radar via RANSAC + Kabsch on radar_enhance_pcl clusters vs Leica GT
+    #    (falling back cleanly to CAD T_world_cam @ T_camera_radar if radar has insufficient consensus)
+    T_world_radar = T_world_lidar.copy()
+    radar_stats: Dict[str, Any] = {"status": "fallback_to_lidar_rig"}
+    if cad_yaml is not None and cad_yaml.is_file():
+        cad_data = yaml.safe_load(cad_yaml.read_text(encoding="utf-8")) or {}
+        if "T_camera_radar" in cad_data:
+            T_cam_rad = np.asarray(cad_data["T_camera_radar"], dtype=np.float64)
+            T_world_radar = T_world_cam @ T_cam_rad
+            radar_stats = {"status": "cad_initial_estimate"}
+
+    rad_fe = RadarFrontEnd(loader.registry, min_altitude_world_m=-100.0)
+    radar_frames: List[Tuple[np.ndarray, np.ndarray]] = []
+    for pkt in packets:
+        if not pkt.has_radar or pkt.radar is None:
+            continue
+        r_dets = rad_fe.extract_detections(pkt.radar)
+        if not r_dets:
+            continue
+        radar_frames.append((np.array([d.position_world for d in r_dets], dtype=np.float64), _gt_at(pkt.master_timestamp)))
+
+    if len(radar_frames) >= 8:
+        try:
+            T_wr_fit, r_fit_stats = ransac_kabsch_multicluster(
+                radar_frames, inlier_thresh_m=0.80, iterations=1200, seed=seed + 7
+            )
+            if r_fit_stats["inliers"] >= 10:
+                T_world_radar = T_wr_fit
+                radar_stats = {"status": "ransac_kabsch", **r_fit_stats}
+        except RuntimeError:
+            pass
+    print(f"[CALIB] Radar T_world_radar: {radar_stats}")
+
+    # 4. Compose exact consistent T_cam_lidar = inv(T_world_cam) @ T_world_lidar
     T_cam_lidar = np.linalg.inv(T_world_cam) @ T_world_lidar
 
     result: Dict[str, Any] = {
         "source_frame": "lidar_360_native",
         "target_frame": "left_camera_optical",
         "units": "m",
-        "provenance": f"auto_calibrate_extrinsics (RANSAC+Kabsch LiDAR, {cam_method} RGB) on {Path(sequence_dir).name} first {max_duration_sec:.0f}s",
+        "provenance": f"auto_calibrate_extrinsics (RANSAC+Kabsch LiDAR/Radar, {cam_method} RGB) on {Path(sequence_dir).name} first {max_duration_sec:.0f}s",
         "status": "auto_calibrated",
         "camera_baseline": round(float(camera_baseline), 6),
         "assumed_drone_width_m": float(assumed_drone_width_m),
@@ -343,10 +377,12 @@ def auto_calibrate_sequence(
         "translation": T_cam_lidar[:3, 3].tolist(),
         "T_world_lidar": T_world_lidar.tolist(),
         "T_world_cam": T_world_cam.tolist(),
+        "T_world_radar": T_world_radar.tolist(),
         "T_cam_lidar": T_cam_lidar.tolist(),
         "diagnostics": {
             "lidar_alignment": lidar_stats,
             "camera_alignment": cam_stats,
+            "radar_alignment": radar_stats,
         },
     }
 

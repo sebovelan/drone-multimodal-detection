@@ -18,6 +18,7 @@ import numpy as np
 
 from src.data.dataset_loader import MMAUDSequenceLoader
 from src.schemas.sensor_packet import (
+    AudioPayload,
     CANONICAL_MODALITIES,
     MODALITY_INDEX,
     LiDARPayload,
@@ -30,6 +31,7 @@ DEFAULT_TOLERANCES_MS: Dict[str, float] = {
     "rgb": 50.0,
     "lidar_360": 60.0,
     "radar": 60.0,
+    "audio": 60.0,
 }
 
 
@@ -106,7 +108,7 @@ class MasterClockSynchronizer:
     ) -> Tuple[float, float]:
         starts: List[float] = []
         ends: List[float] = []
-        for records in (loader.rgb_records, loader.lidar_records, loader.radar_records):
+        for records in (loader.rgb_records, loader.lidar_records, loader.radar_records, loader.audio_records):
             if records:
                 starts.append(float(records[0].timestamp))
                 ends.append(float(records[-1].timestamp))
@@ -131,10 +133,12 @@ class MasterClockSynchronizer:
         rgb_recs = sorted(loader.rgb_records, key=lambda r: r.timestamp)
         lidar_recs = sorted(loader.lidar_records, key=lambda r: r.timestamp)
         radar_recs = sorted(loader.radar_records, key=lambda r: r.timestamp)
+        audio_recs = sorted(loader.audio_records, key=lambda r: r.timestamp)
 
         rgb_ts = [r.timestamp for r in rgb_recs]
         lidar_ts = [r.timestamp for r in lidar_recs]
         radar_ts = [r.timestamp for r in radar_recs]
+        audio_ts = [r.timestamp for r in audio_recs]
 
         t_start, t_end = self._compute_time_bounds(loader, max_duration_sec=max_duration_sec)
         n_ticks = int(np.floor((t_end - t_start) * self.hz + 1e-6)) + 1
@@ -142,10 +146,12 @@ class MasterClockSynchronizer:
         used_rgb: Optional[set] = None if self.allow_reuse else set()
         used_lidar: Optional[set] = None if self.allow_reuse else set()
         used_radar: Optional[set] = None if self.allow_reuse else set()
+        used_audio: Optional[set] = None if self.allow_reuse else set()
 
         tol_rgb = self.tolerances_ms["rgb"] * 1e-3
         tol_lidar = self.tolerances_ms["lidar_360"] * 1e-3
         tol_radar = self.tolerances_ms["radar"] * 1e-3
+        tol_audio = self.tolerances_ms["audio"] * 1e-3
 
         for tick_idx in range(n_ticks):
             t_master = float(t_start + tick_idx * self.dt)
@@ -155,6 +161,7 @@ class MasterClockSynchronizer:
             rgb_payload: Optional[RGBPayload] = None
             lidar_payload: Optional[LiDARPayload] = None
             radar_payload: Optional[RadarPayload] = None
+            audio_payload: Optional[AudioPayload] = None
 
             rgb_idx = _match_nearest_index(rgb_ts, t_master, tol_rgb, used_rgb, causal=self.causal)
             if rgb_idx is not None:
@@ -180,6 +187,14 @@ class MasterClockSynchronizer:
                 mask[MODALITY_INDEX["radar"]] = 1
                 deltas_ms["radar"] = (radar_payload.timestamp - t_master) * 1000.0
 
+            audio_idx = _match_nearest_index(audio_ts, t_master, tol_audio, used_audio, causal=self.causal)
+            if audio_idx is not None:
+                if used_audio is not None:
+                    used_audio.add(audio_idx)
+                audio_payload = audio_recs[audio_idx].to_payload(load_audio=True)
+                mask[MODALITY_INDEX["audio"]] = 1
+                deltas_ms["audio"] = (audio_payload.timestamp - t_master) * 1000.0
+
             yield SynchronizedSensorPacket(
                 tick_idx=tick_idx,
                 master_timestamp=t_master,
@@ -188,6 +203,7 @@ class MasterClockSynchronizer:
                 rgb=rgb_payload,
                 lidar_360=lidar_payload,
                 radar=radar_payload,
+                audio=audio_payload,
                 sequence_id=loader.sequence_id,
             )
 
@@ -277,7 +293,9 @@ class OnlineMasterClockSynchronizer:
         self._tick_opened_monotonic: Optional[float] = None
         self._emitted: List[SynchronizedSensorPacket] = []
 
-    def push(self, modality: str, payload: RGBPayload | LiDARPayload | RadarPayload) -> List[SynchronizedSensorPacket]:
+    def push(
+        self, modality: str, payload: RGBPayload | LiDARPayload | RadarPayload | AudioPayload
+    ) -> List[SynchronizedSensorPacket]:
         """Ingest one sensor payload and emit any newly ready 10Hz packets."""
         if modality not in CANONICAL_MODALITIES:
             raise ValueError(f"Unknown modality: {modality}")
@@ -360,4 +378,5 @@ class OnlineMasterClockSynchronizer:
             rgb=payloads["rgb"],
             lidar_360=payloads["lidar_360"],
             radar=payloads["radar"],
+            audio=payloads["audio"],
         )

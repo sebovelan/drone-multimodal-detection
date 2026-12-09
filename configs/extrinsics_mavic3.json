@@ -2,7 +2,7 @@
   "source_frame": "lidar_360_native",
   "target_frame": "left_camera_optical",
   "units": "m",
-  "provenance": "auto_calibrate_extrinsics (RANSAC+Kabsch LiDAR, omni_pnp_soft_l1 RGB) on Mavic3 first 30s",
+  "provenance": "auto_calibrate_extrinsics (RANSAC+Kabsch LiDAR/Radar, omni_pnp_soft_l1 RGB) on Mavic3 first 30s",
   "status": "auto_calibrated",
   "camera_baseline": 0.174821,
   "assumed_drone_width_m": 0.38,
@@ -80,6 +80,32 @@
       1.0
     ]
   ],
+  "T_world_radar": [
+    [
+      -0.18156868612153343,
+      0.9429958798837742,
+      0.27891142454608486,
+      0.7702817639933581
+    ],
+    [
+      0.09071656069191131,
+      -0.26635449397144667,
+      0.959596680463957,
+      -0.28848108414802554
+    ],
+    [
+      0.9791850273754861,
+      0.1995345936509279,
+      -0.03718370745673726,
+      0.2940764531552257
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
   "T_cam_lidar": [
     [
       0.977250143677738,
@@ -120,6 +146,9 @@
       "inlier_thresh_px": 35.0,
       "median_reproj_px": 6.58,
       "rmse_reproj_px": 9.91
+    },
+    "radar_alignment": {
+      "status": "cad_initial_estimate"
     }
   }
 }

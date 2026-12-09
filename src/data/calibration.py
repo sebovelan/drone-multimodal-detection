@@ -380,6 +380,9 @@ class CalibrationRegistry:
         if "T_world_lidar" in meta:
             self.T_world_lidar = validate_se3(np.asarray(meta["T_world_lidar"], dtype=np.float64), "T_world_lidar")
 
+        if "T_world_radar" in meta:
+            self.T_world_radar = validate_se3(np.asarray(meta["T_world_radar"], dtype=np.float64), "T_world_radar")
+
         if "T_cam_lidar" in meta:
             self.T_cam_lidar = validate_se3(np.asarray(meta["T_cam_lidar"], dtype=np.float64), "T_cam_lidar")
         elif "rotation" in meta and "translation" in meta:

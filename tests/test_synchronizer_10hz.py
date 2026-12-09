@@ -42,7 +42,13 @@ class TestSynchronizerAndTransport(unittest.TestCase):
 
     def test_missing_rgb_still_emits_lidar_packets(self) -> None:
         """Unlike colleague's RGB-anchored sync, 10Hz master clock emits LiDAR when RGB is absent."""
-        loader = MMAUDSequenceLoader.generate_synthetic_sequence(duration_sec=2.0, lidar_dropout_rate=0.0, seed=11)
+        loader = MMAUDSequenceLoader.generate_synthetic_sequence(
+            duration_sec=2.0,
+            lidar_dropout_rate=0.0,
+            include_radar=False,
+            include_audio=False,
+            seed=11,
+        )
         loader.rgb_records = []  # Total RGB outage
 
         sync = MasterClockSynchronizer(hz=10.0)
@@ -50,7 +56,7 @@ class TestSynchronizerAndTransport(unittest.TestCase):
         self.assertEqual(len(packets), 21)
         self.assertEqual(summary["modalities"]["rgb"]["available_ticks"], 0)
         self.assertEqual(summary["modalities"]["lidar_360"]["available_ticks"], 21)
-        self.assertTrue(all(p.mask_tuple == (0, 1, 0) for p in packets))
+        self.assertTrue(all(p.mask_tuple == (0, 1, 0, 0) for p in packets))
 
     def test_online_master_clock_synchronizer(self) -> None:
         online = OnlineMasterClockSynchronizer(hz=10.0, wait_ms=50.0, capacity=32)
@@ -62,8 +68,8 @@ class TestSynchronizerAndTransport(unittest.TestCase):
         online.finish()
         pkts = online.packets
         self.assertEqual(len(pkts), 10)
-        self.assertEqual(pkts[4].mask_tuple, (1, 0, 0))
-        self.assertEqual(pkts[5].mask_tuple, (1, 1, 0))
+        self.assertEqual(pkts[4].mask_tuple, (1, 0, 0, 0))
+        self.assertEqual(pkts[5].mask_tuple, (1, 1, 0, 0))
 
     def test_in_memory_transport_block_and_drop_oldest(self) -> None:
         loader = MMAUDSequenceLoader.generate_synthetic_sequence(duration_sec=2.0, seed=3)

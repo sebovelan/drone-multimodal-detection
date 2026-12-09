@@ -1,10 +1,11 @@
 """
-Strict 10Hz Synchronized Sensor Packet & Per-Modality 3D Observation Contracts.
+Strict 10Hz Synchronized Sensor Packet & Per-Modality 3D Observation Contracts (4 Modalities).
 
 Canonical modality order for the binary availability mask:
     index 0 -> "rgb"       (stereo/monocular RGB image pair or synthetic detections)
     index 1 -> "lidar_360" (Livox Mid-360 3D point cloud or synthetic clusters)
-    index 2 -> "radar"     (optional mmWave radar point cloud; defaults to 0 when absent)
+    index 2 -> "radar"     (mmWave radar point cloud `radar_enhance_pcl`)
+    index 3 -> "audio"     (4-channel microphone array 100 ms window)
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import dataclasses
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
-CANONICAL_MODALITIES: Tuple[str, ...] = ("rgb", "lidar_360", "radar")
+CANONICAL_MODALITIES: Tuple[str, ...] = ("rgb", "lidar_360", "radar", "audio")
 MODALITY_INDEX: Dict[str, int] = {m: idx for idx, m in enumerate(CANONICAL_MODALITIES)}
 
 BBox2D = Tuple[float, float, float, float, float]  # (u_center, v_center, width, height, conf)
@@ -52,7 +53,7 @@ class LiDARPayload:
 
 @dataclasses.dataclass(frozen=True)
 class RadarPayload:
-    """Optional mmWave radar point cloud payload (native radar frame)."""
+    """Synchronized mmWave radar point cloud payload (native radar frame)."""
 
     timestamp: float
     frame_idx: int = -1
@@ -68,12 +69,32 @@ class RadarPayload:
 
 
 @dataclasses.dataclass(frozen=True)
+class AudioPayload:
+    """Synchronized 4-channel microphone array 100 ms audio window."""
+
+    timestamp: float
+    frame_idx: int = -1
+    waveform: Optional[np.ndarray] = None  # (C, N_samples) float32/64, typically C=4
+    sample_rate: int = 16000
+
+    def __post_init__(self) -> None:
+        if self.sample_rate <= 0:
+            raise ValueError(f"AudioPayload.sample_rate must be > 0, got {self.sample_rate}")
+        if self.waveform is not None:
+            wf = np.asarray(self.waveform)
+            if wf.ndim != 2 or wf.shape[0] < 1 or wf.shape[1] < 1:
+                raise ValueError(
+                    f"AudioPayload.waveform must have shape (C>=1, N>=1), got {wf.shape}"
+                )
+
+
+@dataclasses.dataclass(frozen=True)
 class SynchronizedSensorPacket:
     """
     Strict 10Hz master-clock sensor packet consumed by all tracking/fusion models.
 
     Contract Invariants:
-    1. `availability_mask` is a 1D uint8 array of length len(CANONICAL_MODALITIES)
+    1. `availability_mask` is a 1D uint8 array of length 4 (`[rgb, lidar_360, radar, audio]`)
        containing only 0 or 1.
     2. For every modality `m`, `getattr(self, m) is not None` IFF
        `availability_mask[MODALITY_INDEX[m]] == 1` (zero stale payload leakage).
@@ -88,6 +109,7 @@ class SynchronizedSensorPacket:
     rgb: Optional[RGBPayload] = None
     lidar_360: Optional[LiDARPayload] = None
     radar: Optional[RadarPayload] = None
+    audio: Optional[AudioPayload] = None
     sequence_id: str = "default"
 
     def __post_init__(self) -> None:
@@ -97,6 +119,9 @@ class SynchronizedSensorPacket:
             raise ValueError(f"master_timestamp must be finite, got {self.master_timestamp}")
 
         mask = np.asarray(self.availability_mask, dtype=np.uint8)
+        # Accept legacy 3-element masks seamlessly by padding audio=0 when audio payload is None
+        if mask.shape == (3,) and self.audio is None:
+            mask = np.array([mask[0], mask[1], mask[2], 0], dtype=np.uint8)
         if mask.shape != (len(CANONICAL_MODALITIES),):
             raise ValueError(
                 f"availability_mask must have shape {(len(CANONICAL_MODALITIES),)}, got {mask.shape}"
@@ -104,7 +129,6 @@ class SynchronizedSensorPacket:
         if not np.all((mask == 0) | (mask == 1)):
             raise ValueError(f"availability_mask must be binary {{0, 1}}, got {mask.tolist()}")
 
-        # Store read-only normalized uint8 array so frozen contract cannot be silently mutated
         mask = mask.copy()
         mask.setflags(write=False)
         object.__setattr__(self, "availability_mask", mask)
@@ -151,11 +175,16 @@ class SynchronizedSensorPacket:
         return bool(self.availability_mask[MODALITY_INDEX["radar"]] == 1)
 
     @property
-    def mask_tuple(self) -> Tuple[int, int, int]:
+    def has_audio(self) -> bool:
+        return bool(self.availability_mask[MODALITY_INDEX["audio"]] == 1)
+
+    @property
+    def mask_tuple(self) -> Tuple[int, int, int, int]:
         return (
             int(self.availability_mask[0]),
             int(self.availability_mask[1]),
             int(self.availability_mask[2]),
+            int(self.availability_mask[3]),
         )
 
     @property
@@ -177,6 +206,7 @@ class SynchronizedSensorPacket:
             "rgb": self.rgb,
             "lidar_360": self.lidar_360,
             "radar": self.radar,
+            "audio": self.audio,
         }
         for mod in drop_set:
             new_mask[MODALITY_INDEX[mod]] = 0
@@ -193,7 +223,7 @@ class SynchronizedSensorPacket:
         )
 
     def to_summary_dict(self) -> Dict[str, Any]:
-        """Lightweight JSON-serializable metadata summary (without raw image/point buffers)."""
+        """Lightweight JSON-serializable metadata summary (without raw buffers)."""
         return {
             "sequence_id": self.sequence_id,
             "tick_idx": self.tick_idx,
@@ -207,16 +237,18 @@ class SynchronizedSensorPacket:
 @dataclasses.dataclass
 class ModalityDetection3D:
     """
-    Normalized per-modality 3D detection in the Leica world frame.
-    Shared intermediate representation consumed by Strategy A (Bayesian Late Fusion)
-    and Strategy B (Cross-Modal Attention Feature Fusion).
+    Normalized per-modality observation in the Leica world frame.
+    For 3D spatial sensors (`rgb`, `lidar_360`, `radar`), `position_world` and
+    `covariance_3d` encode the 3D position estimate. For acoustic (`audio`),
+    `confidence` carries UAV presence probability and `feature_vector` / `metadata`
+    carry spectral harmonic & GCC-PHAT Direction-of-Arrival (DoA) features.
     """
 
     modality: str
     timestamp: float
-    position_world: np.ndarray        # (3,) float64 [x, y, z] in meters
+    position_world: np.ndarray        # (3,) float64 [x, y, z] in meters (or zeros for audio-only)
     covariance_3d: np.ndarray         # (3, 3) float64 symmetric positive-definite covariance
-    confidence: float                 # Calibrated confidence in [0.0, 1.0]
+    confidence: float                 # Calibrated confidence / presence probability in [0.0, 1.0]
     velocity_world: Optional[np.ndarray] = None
     feature_vector: Optional[np.ndarray] = None
     sensor_delta_ms: float = 0.0

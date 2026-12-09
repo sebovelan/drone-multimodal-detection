@@ -179,6 +179,7 @@ def apply_degradation_scenario(
                 rgb=new_rgb,
                 lidar_360=new_lidar,
                 radar=cur_pkt.radar,
+                audio=cur_pkt.audio,
                 sequence_id=cur_pkt.sequence_id,
             )
 
