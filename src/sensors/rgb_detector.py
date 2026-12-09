@@ -13,11 +13,6 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
-try:
-    from ultralytics import YOLO
-except ImportError:
-    YOLO = None
-
 from src.data.calibration import CameraCalibration
 from src.device import resolve_device
 from src.schemas.sensor_packet import BBox2D, ModalityDetection3D
@@ -51,10 +46,12 @@ class YOLODroneDetector:
 
     def _ensure_loaded(self) -> Optional[List[int]]:
         if self.model is None:
-            if YOLO is None:
+            try:
+                from ultralytics import YOLO
+            except ImportError as exc:
                 raise ImportError(
                     "ultralytics is not installed. Run `pip install ultralytics` or use --synthetic-demo."
-                )
+                ) from exc
             self.model = YOLO(self.weights_path)
 
             raw_names = self.model.names
@@ -167,14 +164,17 @@ class Geometry3DLifter:
         depth_z: Optional[float] = None
         sigma_z: float = 1.0
 
+        # Effective pinhole focal length: for Mei 'omni' model, angular scale near center is fx / (1 + xi)
+        f_eff = self.calib.fx / (1.0 + self.calib.xi) if self.calib.model == "omni" else self.calib.fx
+
         if use_stereo and right_bbox is not None:
             u_r, v_r, _, _, _ = right_bbox
             xn_r, _yn_r = self.calib.undistort_point(u_r, v_r)
             disparity_n = abs(xn_l - xn_r)
             if disparity_n > 1e-4:
                 z_stereo = self.calib.baseline / disparity_n
-                z_mono = (self.calib.fx * self.calib.assumed_drone_width_m) / max(w_l, 2.0)
-                sigma_stereo = (z_stereo**2) * 1.2 / max(self.calib.fx * self.calib.baseline, 1e-4)
+                z_mono = (f_eff * self.calib.assumed_drone_width_m) / max(w_l, 2.0)
+                sigma_stereo = (z_stereo**2) * 1.2 / max(f_eff * self.calib.baseline, 1e-4)
                 sigma_mono = 0.08 * z_mono
                 w_s = 1.0 / max(sigma_stereo**2, 1e-4)
                 w_m = 1.0 / max(sigma_mono**2, 1e-4)
@@ -183,7 +183,7 @@ class Geometry3DLifter:
 
         if depth_z is None or not (0.5 <= depth_z <= 150.0):
             eff_w = max(w_l, 2.0)
-            depth_z = (self.calib.fx * self.calib.assumed_drone_width_m) / eff_w
+            depth_z = (f_eff * self.calib.assumed_drone_width_m) / eff_w
             sigma_z = max(0.12 * depth_z, 0.25)
 
         pt_cam = np.array([xn_l * depth_z, yn_l * depth_z, depth_z, 1.0], dtype=np.float64)
@@ -192,8 +192,10 @@ class Geometry3DLifter:
         # Exact ray-aligned 3D covariance via Jacobian of p_cam = [x_n * Z, y_n * Z, Z]^T
         # Depth uncertainty sigma_z propagates along the viewing ray [x_n, y_n, 1]^T without
         # corrupting perpendicular bearing precision (Z * sigma_theta).
-        sigma_xn = pixel_sigma / max(self.calib.fx, 1.0)
-        sigma_yn = pixel_sigma / max(self.calib.fy, 1.0)
+        sigma_xn = pixel_sigma / max(f_eff, 1.0)
+        sigma_yn = pixel_sigma / max(
+            self.calib.fy / (1.0 + self.calib.xi) if self.calib.model == "omni" else self.calib.fy, 1.0
+        )
         J = np.array(
             [
                 [depth_z, 0.0, xn_l],

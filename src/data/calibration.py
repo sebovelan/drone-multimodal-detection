@@ -367,15 +367,40 @@ class CalibrationRegistry:
         return self.camera.project_camera_points(pts_cam)
 
     def apply_cam_lidar_extrinsics_json(self, extrinsics_json_path: str | Path) -> None:
-        """Load T_cam_lidar JSON emitted by fit_extrinsics.py and update T_world_lidar."""
+        """
+        Load calibrated SE(3) extrinsics JSON emitted by `fit_extrinsics.py` or
+        `auto_calibrate_extrinsics.py` and update registry + camera transforms.
+        """
         meta = json.loads(Path(extrinsics_json_path).read_text(encoding="utf-8"))
-        if meta.get("source_frame") != "lidar_360_native" or meta.get("target_frame") != "left_camera_optical":
-            raise ValueError("Extrinsics JSON must map lidar_360_native -> left_camera_optical")
-        T_cl = make_se3(np.asarray(meta["rotation"]), np.asarray(meta["translation"]))
-        self.T_cam_lidar = T_cl
-        self.T_world_lidar = self.T_world_cam @ T_cl
-        self.provenance = str(meta.get("provenance", "fit_extrinsics_json"))
-        self.extrinsics_validated = meta.get("status") == "validated"
+
+        if "T_world_cam" in meta:
+            self.T_world_cam = validate_se3(np.asarray(meta["T_world_cam"], dtype=np.float64), "T_world_cam")
+            self.camera.T_world_cam = self.T_world_cam.copy()
+
+        if "T_world_lidar" in meta:
+            self.T_world_lidar = validate_se3(np.asarray(meta["T_world_lidar"], dtype=np.float64), "T_world_lidar")
+
+        if "T_cam_lidar" in meta:
+            self.T_cam_lidar = validate_se3(np.asarray(meta["T_cam_lidar"], dtype=np.float64), "T_cam_lidar")
+        elif "rotation" in meta and "translation" in meta:
+            if meta.get("source_frame") != "lidar_360_native" or meta.get("target_frame") != "left_camera_optical":
+                raise ValueError("Extrinsics JSON must map lidar_360_native -> left_camera_optical")
+            T_cl = make_se3(np.asarray(meta["rotation"]), np.asarray(meta["translation"]))
+            self.T_cam_lidar = T_cl
+            if "T_world_lidar" not in meta:
+                self.T_world_lidar = self.T_world_cam @ T_cl
+        else:
+            self.T_cam_lidar = np.linalg.inv(self.T_world_cam) @ self.T_world_lidar
+
+        if "camera_baseline" in meta:
+            b = float(meta["camera_baseline"])
+            self.camera.baseline = b
+            self.camera.T_stereo = np.array([-b, 0.0, 0.0], dtype=np.float64)
+        if "assumed_drone_width_m" in meta:
+            self.camera.assumed_drone_width_m = float(meta["assumed_drone_width_m"])
+
+        self.provenance = str(meta.get("provenance", "extrinsics_json"))
+        self.extrinsics_validated = meta.get("status") in ("validated", "auto_calibrated")
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "CalibrationRegistry":

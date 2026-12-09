@@ -169,13 +169,23 @@ def evaluate_predictions(
     recall = float(tp / max(tp + fn, 1))
     f1_score = float(2.0 * precision * recall / max(precision + recall, 1e-8))
 
-    # (b) 3D Tracking Error & RMSE
+    # (b) 3D Tracking Error & RMSE (full window + active initialized track window)
     mean_error_m = float(np.mean(euclid_err))
     median_error_m = float(np.median(euclid_err))
     rmse_m = float(np.sqrt(np.mean(euclid_err**2)))
     mae_x = float(np.mean(np.abs(diff[:, 0])))
     mae_y = float(np.mean(np.abs(diff[:, 1])))
     mae_z = float(np.mean(np.abs(diff[:, 2])))
+
+    # Active-track RMSE (ticks where tracker has initialized: id >= 0)
+    active_mask = pred_df["id"].to_numpy(dtype=int) >= 0
+    if np.any(active_mask):
+        active_errs = frame_errors[active_mask]
+        active_rmse_m = float(np.sqrt(np.mean(active_errs**2)))
+        active_median_m = float(np.median(active_errs))
+    else:
+        active_rmse_m = rmse_m
+        active_median_m = median_error_m
 
     # (c) Trajectory Smoothness
     rms_acc, rms_jerk = compute_smoothness_metrics(pred_df)
@@ -210,6 +220,8 @@ def evaluate_predictions(
         "mean_3d_euclidean_error_m": round(mean_error_m, 4),
         "median_3d_euclidean_error_m": round(median_error_m, 4),
         "rmse_3d_m": round(rmse_m, 4),
+        "active_track_rmse_3d_m": round(active_rmse_m, 4),
+        "active_track_median_error_m": round(active_median_m, 4),
         "mae_x_m": round(mae_x, 4),
         "mae_y_m": round(mae_y, 4),
         "mae_z_m": round(mae_z, 4),

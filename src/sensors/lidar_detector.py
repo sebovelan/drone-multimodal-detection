@@ -276,7 +276,7 @@ class LiDARFrontEnd:
         min_range_m: float = 1.0,
         max_range_m: float = 60.0,
         max_extent_m: float = 1.6,
-        min_altitude_world_m: float = 2.5,
+        min_altitude_world_m: float = 0.5,
         background_mode: str = "adaptive",
         background_voxel_m: float = 0.50,
         background_occupancy: float = 0.30,

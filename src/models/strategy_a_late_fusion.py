@@ -84,8 +84,10 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         init_agreement_gate_m: float = 3.0,
         background_mode: str = "adaptive",
         track_id: int = 1,
+        max_coast_ticks: int = 20,
     ) -> None:
         self.registry = registry
+        self.max_coast_ticks = int(max_coast_ticks)
         self.use_synthetic_detections = bool(use_synthetic_detections)
         self.conf_gamma = float(conf_gamma)
         self.init_agreement_gate_m = float(init_agreement_gate_m)
@@ -102,12 +104,14 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         self.tracker = UnscentedKalmanTracker3D(track_id=track_id, class_label="drone")
         self._ticks_processed: int = 0
         self._accepted_detections: int = 0
+        self._semantically_verified: bool = False
 
     def reset(self) -> None:
         self.lidar_frontend.reset()
         self.tracker.reset()
         self._ticks_processed = 0
         self._accepted_detections = 0
+        self._semantically_verified = False
 
     def get_funnel_summary(self) -> Dict[str, float]:
         funnel = self.lidar_frontend.get_funnel_summary()
@@ -169,13 +173,12 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         if rgb_dets:
             return [rgb_dets[0]]
         if lidar_dets:
+            moving_l = [d for d in lidar_dets if d.metadata.get("moving", False)]
+            if not moving_l:
+                return []
             best_l = max(
-                lidar_dets,
-                key=lambda d: (
-                    1 if d.metadata.get("moving", False) else 0,
-                    d.metadata.get("voxel_points", 0),
-                    d.confidence,
-                ),
+                moving_l,
+                key=lambda d: (d.metadata.get("voxel_points", 0), d.confidence),
             )
             return [best_l]
         if radar_dets:
@@ -232,10 +235,21 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         ukf_ms = (time.perf_counter() - t_ukf_pred) * 1000.0
 
         t_fusion = time.perf_counter()
+        reinit_semantic = False
         if not self.tracker.initialized:
             active_dets = self._select_initial_detections(by_modality)
         else:
             active_dets = self._gate_per_modality(by_modality)
+            # Semantic re-lock: if track was born from unverified LiDAR clutter and a real
+            # YOLOv8 RGB UAV detection appears outside the clutter gate, re-lock onto the UAV.
+            if (
+                not self._semantically_verified
+                and rgb_dets
+                and not any(d.modality == "rgb" for d in active_dets)
+            ):
+                active_dets = self._select_initial_detections(by_modality)
+                if active_dets:
+                    reinit_semantic = True
 
         fused_modalities = [d.modality for d in active_dets]
         z_fused: Optional[np.ndarray] = None
@@ -250,7 +264,9 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         # Stage 3: UKF Update or Coast
         t_ukf_upd = time.perf_counter()
         if z_fused is not None and R_fused is not None:
-            if not self.tracker.initialized:
+            if any(d.modality == "rgb" for d in active_dets):
+                self._semantically_verified = True
+            if (not self.tracker.initialized) or reinit_semantic:
                 init_vel = next((d.velocity_world for d in active_dets if d.velocity_world is not None), None)
                 self.tracker.initialize(
                     xyz=z_fused,
@@ -271,6 +287,9 @@ class StrategyALateFusionPipeline(BaseDronePipeline):
         else:
             if self.tracker.initialized:
                 state_6d, conf_out = self.tracker.coast()
+                if self.tracker.missed_streak >= self.max_coast_ticks:
+                    self.tracker.reset()
+                    self._semantically_verified = False
             else:
                 state_6d = self.tracker.get_state_6d()
                 conf_out = 0.0

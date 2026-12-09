@@ -404,8 +404,10 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
         background_mode: str = "adaptive",
         seed: int = 123,
         track_id: int = 1,
+        max_coast_ticks: int = 20,
     ) -> None:
         self.registry = registry
+        self.max_coast_ticks = int(max_coast_ticks)
         self.use_synthetic_detections = bool(use_synthetic_detections)
         self.pre_conf_threshold = float(pre_conf_threshold)
         self.fusion_conf_threshold = float(fusion_conf_threshold)
@@ -428,12 +430,14 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
             self.net.load(checkpoint_path)
         self._ticks_processed: int = 0
         self._accepted_detections: int = 0
+        self._semantically_verified: bool = False
 
     def reset(self) -> None:
         self.lidar_frontend.reset()
         self.tracker.reset()
         self._ticks_processed = 0
         self._accepted_detections = 0
+        self._semantically_verified = False
 
     def get_funnel_summary(self) -> Dict[str, float]:
         funnel = self.lidar_frontend.get_funnel_summary()
@@ -498,14 +502,12 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
             if rgb_dets:
                 selected["rgb"] = rgb_dets[0]
             elif lidar_dets:
-                selected["lidar_360"] = max(
-                    lidar_dets,
-                    key=lambda d: (
-                        1 if d.metadata.get("moving", False) else 0,
-                        d.metadata.get("voxel_points", 0),
-                        d.confidence,
-                    ),
-                )
+                moving_l = [d for d in lidar_dets if d.metadata.get("moving", False)]
+                if moving_l:
+                    selected["lidar_360"] = max(
+                        moving_l,
+                        key=lambda d: (d.metadata.get("voxel_points", 0), d.confidence),
+                    )
             elif radar_dets:
                 selected["radar"] = radar_dets[0]
             return selected
@@ -633,11 +635,26 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
 
         # Stage 3: Pre-encoding clutter suppression + Cross-Modal Attention Fusion
         t_attn = time.perf_counter()
+        reinit_semantic = False
         selected = self._select_gated_by_modality(by_modality)
+        if (
+            self.tracker.initialized
+            and not self._semantically_verified
+            and rgb_dets
+            and selected["rgb"] is None
+        ):
+            # Temporarily query uninitialized semantic corroboration selector for re-lock
+            was_init = self.tracker.initialized
+            self.tracker.initialized = False
+            selected = self._select_gated_by_modality(by_modality)
+            self.tracker.initialized = was_init
+            if selected["rgb"] is not None:
+                reinit_semantic = True
+
         active_dets = [d for d in selected.values() if d is not None]
         fused_modalities = [d.modality for d in active_dets]
 
-        if self.tracker.initialized:
+        if self.tracker.initialized and not reinit_semantic:
             ref_pos = self.tracker.x[0:3].copy()
         elif active_dets:
             ref_pos = np.mean([d.position_world for d in active_dets], axis=0)
@@ -653,9 +670,11 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
         t_ukf_upd = time.perf_counter()
         passed_threshold = len(active_dets) > 0 and fused_conf >= self.fusion_conf_threshold
         if passed_threshold:
+            if selected["rgb"] is not None:
+                self._semantically_verified = True
             z_fused = ref_pos + attn_out["delta_pos"]
             R_fused = attn_out["fused_cov"]
-            if not self.tracker.initialized:
+            if (not self.tracker.initialized) or reinit_semantic:
                 init_vel = next((d.velocity_world for d in active_dets if d.velocity_world is not None), None)
                 self.tracker.initialize(
                     xyz=z_fused,
@@ -677,6 +696,9 @@ class StrategyBFeatureFusionPipeline(BaseDronePipeline):
         else:
             if self.tracker.initialized:
                 state_6d, conf_out = self.tracker.coast()
+                if self.tracker.missed_streak >= self.max_coast_ticks:
+                    self.tracker.reset()
+                    self._semantically_verified = False
             else:
                 state_6d = self.tracker.get_state_6d()
                 conf_out = 0.0

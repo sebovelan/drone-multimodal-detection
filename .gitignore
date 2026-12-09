@@ -15,9 +15,10 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Heavy raw datasets, Slurm logs & external YOLO weights
+# Heavy raw datasets, Slurm logs, local Ultralytics settings & external YOLO weights
 /data/
 logs/
+Ultralytics/
 models/*.pt
 models/*.pth
 models/*.onnx
@@ -33,3 +34,7 @@ results/*.mp4
 results/compare_4way/*
 !results/compare_4way/multi_model_comparison_3d.png
 !results/compare_4way/comparison_summary.json
+!results/mavic3_calibrated/
+results/mavic3_calibrated/*
+!results/mavic3_calibrated/multi_model_comparison_3d.png
+!results/mavic3_calibrated/comparison_summary.json

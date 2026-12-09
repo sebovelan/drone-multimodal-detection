@@ -30,9 +30,11 @@ class Model1LiDARBaselinePipeline(BaseDronePipeline):
         registry: CalibrationRegistry,
         track_id: int = 1,
         background_mode: str = "adaptive",
-        min_altitude_world_m: float = 2.5,
+        min_altitude_world_m: float = 0.5,
+        max_coast_ticks: int = 20,
     ) -> None:
         self.registry = registry
+        self.max_coast_ticks = int(max_coast_ticks)
         self.lidar_frontend = LiDARFrontEnd(
             registry=registry,
             background_mode=background_mode,
@@ -117,6 +119,8 @@ class Model1LiDARBaselinePipeline(BaseDronePipeline):
         else:
             if self.tracker.initialized:
                 state_6d, conf_out = self.tracker.coast()
+                if self.tracker.missed_streak >= self.max_coast_ticks:
+                    self.tracker.reset()
             else:
                 state_6d = self.tracker.get_state_6d()
                 conf_out = 0.0
